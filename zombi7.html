@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zombi avı</title>
+<style>
+body{margin:0;overflow:hidden;background:#10140f;color:#fff;font:18px system-ui,sans-serif}
+video,canvas{position:fixed;inset:0;width:100%;height:100%;object-fit:cover}
+#hud,#msg,#aim,button{position:fixed;z-index:1;text-shadow:0 0 4px #000}
+#hud{top:36px;left:16px}
+#msg{top:34%;width:100%;text-align:center}
+#aim{top:50%;left:50%;width:36px;height:36px;margin:-20px;border:2px solid #fff;border-radius:50%}
+#aim.hit{border-color:#f33}
+button{font:inherit;font-weight:700;border:0;border-radius:40px;padding:18px 28px;background:#e11d48;color:#fff}
+#fire{right:32px;bottom:24px;width:96px;height:96px;border-radius:50%}
+#start{left:50%;top:62%;transform:translateX(-50%);white-space:nowrap}
+#yon{position:fixed;z-index:1;top:42%;height:16%;width:22px;background:linear-gradient(90deg,transparent,#f33);border-radius:40px 0 0 40px;right:0;filter:drop-shadow(0 0 12px #f33)}
+#yon.sol{right:auto;left:0;transform:scaleX(-1)}
+#ayar{position:fixed;z-index:1;left:16px;bottom:48px;width:45%;font-size:14px;text-shadow:0 0 4px #000}
+#ayar input{width:100%}
+[hidden]{display:none}
+</style>
+</head>
+<body>
+<video id="v" autoplay muted playsinline></video>
+<div id="hud">v7</div>
+<div id="aim"></div>
+<div id="yon" hidden></div>
+<label id="ayar">Zombiler kayıyorsa ayarla<input id="fov" type="range" min="45" max="90" value="67"></label>
+<div id="msg">Telefonu yan (yatay) tut.<br>Boş bir alanda, etrafına dikkat ederek oyna.</div>
+<button id="start">Oyunu başlat</button>
+<button id="fire" hidden>ATEŞ</button>
+<script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+<script>
+const $=i=>document.getElementById(i);
+onerror=m=>{$('msg').textContent='Hata: '+m};
+const renderer=new THREE.WebGLRenderer({alpha:true,antialias:true});
+renderer.setSize(innerWidth,innerHeight);document.body.appendChild(renderer.domElement);
+const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,50),ray=new THREE.Raycaster();
+camera.position.y=1.4;
+const e=new THREE.Euler(),down=new THREE.Quaternion(-Math.SQRT1_2,0,0,Math.SQRT1_2),fwd=new THREE.Vector3(),turn=new THREE.Quaternion(),zAxis=new THREE.Vector3(0,0,1),rad=Math.PI/180;
+// ekran boyutu ve video kırpmasına göre görüş açısını hesapla
+function fit(){
+  const W=innerWidth,H=innerHeight,v=$('v'),vw=v.videoWidth||(W>H?640:480),vh=v.videoHeight||(W>H?480:640);
+  const f=Math.max(vw,vh)/2/Math.tan(+$('fov').value*rad/2),k=Math.max(W/vw,H/vh);
+  camera.fov=2*Math.atan(H/2/(f*k))/rad;camera.aspect=W/H;camera.updateProjectionMatrix();renderer.setSize(W,H);
+}
+$('fov').oninput=fit;addEventListener('resize',fit);$('v').addEventListener('resize',fit);fit();
+let base=0,zombies=[],hp=100,score=0,next=0,last=0,over=true,sensor=false;
+function orient(ev){
+  if(ev.alpha===null)return;
+  sensor=true;
+  e.set(ev.beta*rad,ev.alpha*rad,-ev.gamma*rad,'YXZ');
+  camera.quaternion.setFromEuler(e).multiply(down).multiply(turn.setFromAxisAngle(zAxis,-(screen.orientation?.angle||0)*rad));
+}
+// önce hızlı sensörü dene, olmazsa eskisine dön
+let rs=null,fallback=false;
+function old(){if(!fallback){fallback=true;addEventListener('deviceorientation',orient)}}
+function startSensor(){
+  if(rs||fallback)return;
+  if(!window.RelativeOrientationSensor)return old();
+  try{
+    rs=new RelativeOrientationSensor({frequency:60,referenceFrame:'screen'});
+    rs.onreading=()=>{sensor=true;camera.quaternion.fromArray(rs.quaternion).premultiply(down)};
+    rs.onerror=old;
+    rs.start();
+    setTimeout(()=>{if(!sensor){rs.stop();old()}},700);
+  }catch(err){old()}
+}
+function part(g,w,h,d,x,y,z,c){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshBasicMaterial({color:c}));m.position.set(x,y,z);g.add(m)}
+function spawn(front){
+  const g=new THREE.Group(),skin=0x6a9a4a;
+  part(g,.45,.65,.25,0,1.05,0,0x3b4a6b);part(g,.3,.3,.3,0,1.55,0,skin);
+  for(const s of [-1,1]){part(g,.17,.72,.2,s*.13,.36,0,0x2b2b2b);part(g,.12,.12,.6,s*.3,1.25,.3,skin);part(g,.06,.04,.02,s*.07,1.6,.16,0xff2222)}
+  // hepsi başlangıçta baktığın taraftan gelir (yaklaşık 100 derecelik alan)
+  const a=base+(front?0:(Math.random()-.5)*1),r=front?3:3.5;
+  g.position.set(Math.cos(a)*r,0,Math.sin(a)*r);
+  g.userData.hp=2;scene.add(g);zombies.push(g);
+}
+$('fire').onclick=()=>{
+  if(over)return;
+  scene.updateMatrixWorld();camera.updateMatrixWorld();
+  ray.setFromCamera({x:0,y:0},camera);
+  navigator.vibrate&&navigator.vibrate(30);
+  const h=ray.intersectObjects(zombies,true)[0];
+  if(!h)return;
+  const z=h.object.parent;
+  $('aim').className='hit';setTimeout(()=>$('aim').className='',120);
+  if(--z.userData.hp<=0){scene.remove(z);zombies=zombies.filter(o=>o!==z);score++}
+};
+$('start').onclick=async()=>{
+  $('start').hidden=true;
+  try{
+    if(!$('v').srcObject)$('v').srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});
+  }catch(err){$('msg').textContent='Kamera açılamadı: '+err.message;$('start').hidden=false;return}
+  startSensor();
+  $('msg').textContent='Hazırlan...';
+  setTimeout(()=>{
+    zombies.forEach(z=>scene.remove(z));zombies=[];hp=100;score=0;next=3;over=false;
+    $('fire').hidden=false;
+    $('msg').textContent=sensor?'':'Hareket sensörü okunamıyor. Chrome’da site ayarlarından sensörlere izin ver.';
+    camera.getWorldDirection(fwd);base=Math.atan2(fwd.z,fwd.x);
+    spawn(true);
+  },1000);
+};
+renderer.setAnimationLoop(t=>{
+  const dt=Math.min(.05,(t-last)/1000||0);last=t;
+  if(!over){
+    next-=dt;
+    if(next<=0&&zombies.length<4){spawn(false);next=Math.max(1.8,4-score*.1)}
+    camera.getWorldDirection(fwd);
+    let near=null,nd=99;
+    for(const z of zombies){
+      const x=z.position.x,y=z.position.z,d=Math.hypot(x,y);
+      z.rotation.y=Math.atan2(-x,-y);
+      if(d>.8){z.position.x-=x/d*.3*dt;z.position.z-=y/d*.3*dt}else hp-=12*dt;
+      if(d<nd){nd=d;near=z}
+    }
+    let yon='';
+    $('yon').hidden=true;
+    if(near){
+      const x=near.position.x,y=near.position.z,a=Math.atan2(fwd.x*y-fwd.z*x,fwd.x*x+fwd.z*y);
+      // ekran dışındaysa kırmızı ok yönü gösterir
+      // yalnızca ekran dışındaysa, sağ ya da sol kenarda kırmızı ışık
+      const p=near.position.clone().setY(1.2).applyMatrix4(camera.matrixWorldInverse);
+      const q=p.clone().applyMatrix4(camera.projectionMatrix);
+      if(p.z>0||Math.abs(q.x)>1){$('yon').hidden=false;$('yon').className=p.x<0?'sol':''}
+      yon=`Zombi: ${Math.abs(a)<.4?'önünde':Math.abs(a)>2.4?'arkanda':a>0?'sağında':'solunda'}, ${nd.toFixed(1)} m`;
+    }
+    $('hud').innerHTML=`v7 ${fallback?'(yavaş sensör)':'(hızlı sensör)'}<br>Dönüş: ${Math.round(Math.atan2(fwd.z,fwd.x)/rad)}°<br>Can: ${Math.max(0,Math.ceil(hp))}  |  Skor: ${score}<br>${yon}`;
+    if(hp<=0){over=true;$('yon').hidden=true;$('msg').textContent=`Seni yediler! Skor: ${score}`;$('start').textContent='Tekrar oyna';$('start').hidden=false;$('fire').hidden=true}
+  }
+  renderer.render(scene,camera);
+});
+</script>
+</body>
+</html>
