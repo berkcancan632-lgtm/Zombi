@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Poligon Pro</title>
+<style>
+body{margin:0;overflow:hidden;background:#0b0e14;color:#fff;font:600 15px system-ui,sans-serif;touch-action:none;user-select:none}
+canvas{display:block}
+div,button{position:fixed;z-index:1;text-shadow:0 1px 4px #000}
+#top{top:10px;left:50%;transform:translateX(-50%);white-space:nowrap;background:#0009;padding:6px 18px;border-radius:30px}
+#ammo{right:150px;bottom:30px;font-size:30px}
+#msg{top:22%;width:100%;text-align:center;font-size:24px;pointer-events:none}
+#aim{top:50%;left:50%;width:26px;height:26px;margin:-13px;pointer-events:none;background:linear-gradient(#fff,#fff) 50% 0/2px 8px,linear-gradient(#fff,#fff) 50% 100%/2px 8px,linear-gradient(#fff,#fff) 0 50%/8px 2px,linear-gradient(#fff,#fff) 100% 50%/8px 2px;background-repeat:no-repeat}
+#aim.hit{transform:rotate(45deg) scale(1.3);filter:drop-shadow(0 0 3px red)}
+#scope{inset:0;pointer-events:none;background:linear-gradient(#000,#000) 50%/1px 100% no-repeat,linear-gradient(#000,#000) 50%/100% 1px no-repeat,radial-gradient(circle,transparent 40vh,#000 41vh)}
+button{font:inherit;color:#fff;border:2px solid #fff6;border-radius:40px;background:#0008;padding:10px 16px}
+#fire{right:26px;bottom:24px;width:96px;height:96px;border-radius:50%;background:radial-gradient(#f97316,#9a3412)}
+#reload{right:40px;bottom:136px}#zoom{right:150px;bottom:82px}#gun{top:10px;right:14px}#gyro{top:10px;left:14px}
+#start{left:50%;top:62%;transform:translateX(-50%);white-space:nowrap;background:#e11d48;font-size:20px;padding:14px 34px}
+[hidden]{display:none}
+</style>
+</head>
+<body>
+<div id="scope" hidden></div><div id="aim"></div><div id="top">POLİGON PRO</div><div id="ammo"></div>
+<div id="msg">Telefonu yan tut</div>
+<button id="start">Başla</button><button id="gyro">Sensör: açık</button>
+<button id="gun" hidden></button><button id="zoom" hidden>Dürbün</button><button id="reload" hidden>Doldur</button>
+<button id="fire" hidden aria-label="Ateş"><svg width="40" height="40" viewBox="0 0 24 24" fill="#fff"><path d="M12 1c3 3 4 6 4 10H8c0-4 1-7 4-10zM8 13h8v7H8zM7 21h10v2H7z"/></svg></button>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/utils/SkeletonUtils.js"></script>
+<script>
+const $=i=>document.getElementById(i),T=THREE,rad=Math.PI/180,R=Math.random;
+onerror=m=>{$('msg').textContent='Hata: '+m};
+const renderer=new T.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));document.body.prepend(renderer.domElement);
+const scene=new T.Scene(),camera=new T.PerspectiveCamera(55,1,.03,120),ray=new T.Raycaster();
+scene.background=new T.Color(0x1b2440);scene.fog=new T.Fog(0x1b2440,20,55);camera.position.y=1.6;scene.add(camera);
+scene.add(new T.HemisphereLight(0xcfe0ff,0x3a2a1a,.85));const sun=new T.DirectionalLight(0xffe2b0,.7);sun.position.set(4,9,5);scene.add(sun);
+function fit(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)}addEventListener('resize',fit);fit();
+// dokular kodla çizilir
+function tex(w,h,draw,rx=1,ry=1){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'));const t=new T.CanvasTexture(c);t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(rx,ry);return t}
+const noise=(base,dot)=>x=>{x.fillStyle=base;x.fillRect(0,0,128,128);for(let i=0;i<900;i++){x.fillStyle=dot[i%dot.length];x.fillRect(R()*128,R()*128,2,2)}};
+const brick=x=>{x.fillStyle='#2b2622';x.fillRect(0,0,128,128);for(let r=0;r<4;r++)for(let i=-1;i<3;i++){x.fillStyle=`hsl(14,40%,${24+R()*10}%)`;x.fillRect(i*64+(r%2)*32+2,r*32+2,60,28)}};
+const mat=(c,o={})=>new T.MeshPhongMaterial({color:c,...o});
+function mesh(p,g,m,x,y,z){const o=new T.Mesh(g,m);o.position.set(x,y,z);p.add(o);return o}
+const box=(p,w,h,d,x,y,z,m)=>mesh(p,new T.BoxGeometry(w,h,d),m,x,y,z);
+const cyl=(p,r,l,x,y,z,m)=>{const o=mesh(p,new T.CylinderGeometry(r,r,l,12),m,x,y,z);o.rotation.x=Math.PI/2;return o};
+box(scene,30,.1,50,0,-.05,-15,mat(0xffffff,{map:tex(128,128,noise('#6d6253',['#7d715f','#554c40']),10,16)}));
+const wall=mat(0xffffff,{map:tex(128,128,brick,18,3)});
+for(const s of [-1,1])box(scene,.4,4,50,s*13,2,-15,wall);
+box(scene,26,6,.4,0,3,-34,wall);box(scene,26,4,.4,0,2,8,wall);
+for(let z=-2;z>-34;z-=8)for(const s of [-1,1]){box(scene,.5,4.4,.5,s*12.6,2.2,z,mat(0x22262e));box(scene,.15,.3,1.2,s*12.3,3.6,z,new T.MeshBasicMaterial({color:0xfff1c4}))}
+for(let x=-10;x<=10;x+=4)box(scene,.08,.02,30,x,.02,-19,mat(0xe8c547));
+const wood=mat(0x6b4423),metal=mat(0x2b3038,{shininess:90,specular:0x99aabb}),black=mat(0x101215),skin=mat(0xc98f6a),glove=mat(0x2f3b2a);
+box(scene,7,.1,.6,0,.85,-1.7,wood);
+for(const x of [-9,-5,6,10]){const b=mesh(scene,new T.CylinderGeometry(.45,.45,1.1,16),mat(x<0?0x9a3412:0x1f5f4a),x,.55,-9-R()*14)}
+// internetten gerçek dokular ve animasyonlu asker
+const G='https://cdn.jsdelivr.net/gh/mrdoob/three.js@r147/examples/';
+function photo(file,rx,ry,m){new T.TextureLoader().load(G+'textures/'+file,t=>{t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(rx,ry);t.anisotropy=8;m.map=t;m.color.set(0xffffff);m.needsUpdate=true})}
+photo('brick_diffuse.jpg',14,3,wall);photo('hardwood2_diffuse.jpg',3,.4,wood);
+let soldier=null;
+function dress(t){
+  if(!soldier||t.userData.mix)return;const u=t.userData;
+  const m=T.SkeletonUtils.clone(soldier.scene);m.rotation.y=Math.PI;
+  m.traverse(o=>{if(!o.isMesh)return;o.frustumCulled=false;o.material=o.material.clone();if(o.material.map)o.material.map.encoding=T.LinearEncoding;if(u.civ)o.material.color.set(0x4d8dff)});
+  t.children.forEach(c=>{c.material=c.material.clone?c.material.clone():c.material;c.material.visible=false});
+  t.add(m);u.model=m;u.mix=new T.AnimationMixer(m);
+  u.mix.clipAction(T.AnimationClip.findByName(soldier.animations,u.v?'Walk':'Idle')).play();
+}
+new T.GLTFLoader().load(G+'models/gltf/Soldier.glb',a=>{soldier=a;targets.forEach(dress);say('Modeller yüklendi')},undefined,()=>say('Asker modeli inmedi','#f87171'));
+// silahlar
+const GUNS=[{n:'Glock',cap:17,rate:.13,load:1.2,kick:.05,len:.3,f:190},{n:'AK',cap:30,rate:.1,load:2,kick:.06,len:.62,f:130,auto:1},{n:'Keskin nişancı',cap:5,rate:1.2,load:2.5,kick:.22,len:.95,f:80,zoom:1}];
+const rig=new T.Group();camera.add(rig);
+GUNS.forEach((d,i)=>{
+  const m=new T.Group(),L=d.len;
+  box(m,.055,.07,Math.min(L,.55),0,0,-Math.min(L,.55)/2+.08,metal);
+  cyl(m,.016,L*.6,0,.012,-L*.75,black);
+  const grip=box(m,.048,.15,.07,0,-.095,.04,black);grip.rotation.x=.3;
+  box(m,.012,.025,.02,0,.048,-L*.6,black);
+  if(i){box(m,.052,.05,.22,0,-.01,.2,wood);box(m,.055,.055,.18,0,-.02,-.22,wood)}
+  if(i==1){const c=box(m,.04,.18,.07,0,-.11,-.13,black);c.rotation.x=-.35}
+  if(i==2){cyl(m,.032,.28,0,.09,-.1,black);cyl(m,.04,.04,0,.09,-.25,metal);box(m,.02,.05,.04,0,.05,-.1,black)}
+  box(m,.07,.07,.09,.005,-.1,.07,skin);box(m,.085,.085,.3,.04,-.15,.25,glove).rotation.set(.3,.25,0);
+  if(i){box(m,.07,.05,.09,-.01,-.06,-.22,skin);box(m,.08,.08,.34,-.1,-.13,-.08,glove).rotation.set(.3,-.65,0)}
+  d.m=m;rig.add(m);
+});
+const glow=tex(64,64,x=>{const g=x.createRadialGradient(32,32,2,32,32,32);g.addColorStop(0,'#fff');g.addColorStop(.3,'#ffc53d');g.addColorStop(1,'transparent');x.fillStyle=g;x.fillRect(0,0,64,64)});
+const flash=new T.Sprite(new T.SpriteMaterial({map:glow,blending:T.AdditiveBlending,depthWrite:false}));rig.add(flash);
+const light=new T.PointLight(0xffaa33,0,9);rig.add(light);
+// parçacıklar: kovan, kıvılcım, mermi izi
+let bits=[];
+function bit(o,v,life,grav=0){o.userData.fx=1;bits.push({o,v,life,grav})}
+const spark=new T.BoxGeometry(.05,.05,.05),brass=mat(0xd9a441,{emissive:0x553300});
+function burst(p,c,n=14){const m=new T.MeshBasicMaterial({color:c});for(let i=0;i<n;i++)bit(mesh(scene,spark,m,p.x,p.y,p.z),new T.Vector3(R()-.5,R()-.2,R()-.5).multiplyScalar(5),.6,9)}
+// ses
+let ac,buf;
+function sound(f,d,vol,noisy){
+  if(!ac)return;const t=ac.currentTime,v=ac.createGain();v.gain.setValueAtTime(vol,t);v.gain.exponentialRampToValueAtTime(.001,t+d);v.connect(ac.destination);
+  const o=ac.createOscillator();o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(f/4+20,t+d);o.connect(v);o.start();o.stop(t+d);
+  if(noisy){const s=ac.createBufferSource(),lp=ac.createBiquadFilter();s.buffer=buf;lp.frequency.setValueAtTime(f*22,t);lp.frequency.exponentialRampToValueAtTime(200,t+d);s.connect(lp).connect(v);s.start();s.stop(t+d)}
+}
+// hedefler
+const face=civ=>tex(128,192,x=>{
+  x.fillStyle=civ?'#2563eb':'#e8dcc0';x.fillRect(0,0,128,192);
+  if(civ){x.fillStyle='#fff';x.font='bold 30px sans-serif';x.textAlign='center';x.fillText('SİVİL',64,105)}
+  else for(let r=54,i=0;r>5;r-=12,i++){x.fillStyle=i%2?'#e8dcc0':'#b91c1c';x.beginPath();x.arc(64,90,r,0,7);x.fill()}
+});
+const faces=[mat(0xffffff,{map:face(0)}),mat(0xffffff,{map:face(1)})];
+let targets=[];
+function target(){
+  const t=new T.Group(),civ=R()<.22;
+  const body=box(t,.7,.95,.06,0,1.05,0,faces[+civ]);
+  const head=mesh(t,new T.SphereGeometry(.19,16,12),mat(civ?0xf1c27d:0x8b1e1e),0,1.73,0);
+  box(t,.08,.6,.08,0,.28,0,metal);box(t,.6,.06,.4,0,.03,0,metal);
+  t.position.set((R()-.5)*14,0,-6-R()*20);t.rotation.x=-1.5;
+  t.userData={civ,head,body,v:R()<.4?(R()<.5?-1:1)*(1+R()*2):0,fall:0};
+  scene.add(t);targets.push(t);dress(t);
+}
+let g=0,ammo,score=0,best=+(()=>{try{return localStorage.getItem('pbest')}catch(e){return 0}})()||0,time=0,wait=0,loading=0,kick=0,flashT=0,zoom=false,holding=false,combo=0,msgT=0,shake=0;
+function say(s,c='#fff'){$('msg').textContent=s;$('msg').style.color=c;msgT=.8}
+function setZoom(on){zoom=on&&!!GUNS[g].zoom&&time>0;camera.fov=zoom?14:55;camera.updateProjectionMatrix();$('scope').hidden=!zoom;$('aim').hidden=zoom;rig.visible=!zoom;$('zoom').hidden=!GUNS[g].zoom||time<=0}
+function equip(i){g=i;ammo=GUNS[i].cap;loading=0;holding=false;GUNS.forEach((d,j)=>d.m.visible=i==j);flash.position.set(0,.015,-GUNS[i].len*1.07);light.position.copy(flash.position);$('gun').textContent=GUNS[i].n+' ⇄';setZoom(false)}
+function reload(){if(!loading&&time>0&&ammo<GUNS[g].cap){loading=GUNS[g].load;setZoom(false);sound(300,.08,.2);setTimeout(()=>sound(500,.08,.25),loading*800)}}
+function fire(){
+  const d=GUNS[g];if(time<=0||wait>0||loading)return;
+  if(!ammo){sound(900,.04,.1);return reload()}
+  ammo--;wait=d.rate;kick=d.kick;shake=d.kick;flashT=.05;flash.scale.setScalar(.18+R()*.12);flash.material.rotation=R()*7;
+  sound(d.f,g==2?.6:.22,.5,true);navigator.vibrate&&navigator.vibrate(g==2?90:25);
+  camera.updateMatrixWorld();scene.updateMatrixWorld();
+  const shell=mesh(scene,new T.BoxGeometry(.012,.012,.035),brass,0,0,0);shell.position.copy(rig.localToWorld(new T.Vector3(.04,.03,0)));
+  bit(shell,new T.Vector3(1.2+R(),1.5,0).applyQuaternion(camera.quaternion),.7,9);
+  ray.setFromCamera({x:0,y:0},camera);
+  const h=ray.intersectObjects(scene.children.filter(o=>o!==camera&&o.isMesh&&!o.userData.fx||targets.includes(o)),true).find(i=>!i.object.isSkinnedMesh);
+  if(!h)return;
+  const from=rig.localToWorld(flash.position.clone()),len=from.distanceTo(h.point);
+  const line=mesh(scene,new T.BoxGeometry(.008,.008,len),new T.MeshBasicMaterial({color:0xffe08a}),0,0,0);
+  line.position.copy(from).lerp(h.point,.5);line.lookAt(h.point);bit(line,new T.Vector3(),.05);
+  let t=h.object;while(t.parent&&!targets.includes(t))t=t.parent;
+  if(!targets.includes(t)||t.userData.fall){combo=0;burst(h.point,0xc9b79c,6);return}
+  const u=t.userData,head=h.object===u.head;
+  burst(h.point,u.civ?0x60a5fa:0xff5533,head?30:14);u.fall=.01;
+  $('aim').className='hit';setTimeout(()=>$('aim').className='',140);
+  if(u.civ){score-=5;combo=0;say('SİVİL! -5','#60a5fa');sound(110,.4,.3)}
+  else{combo++;const p=(head?3:1)*(combo>=5?2:1);score+=p;say((head?'KAFADAN! ':'')+'+'+p+(combo>2?`  seri x${combo}`:''),head?'#fbbf24':'#fff');sound(head?1400:900,.15,.2)}
+}
+// bakış
+const sq=new T.Quaternion(),q=new T.Quaternion(),down=new T.Quaternion(-Math.SQRT1_2,0,0,Math.SQRT1_2),Y=new T.Vector3(0,1,0),X=new T.Vector3(1,0,0),Z=new T.Vector3(0,0,1),f=new T.Vector3(),e=new T.Euler();
+let use=true,got=false,fast=false,need=false,rs,yaw=0,pitch=0,base=0;
+addEventListener('deviceorientation',v=>{if(fast||v.alpha===null)return;got=true;e.set(v.beta*rad,v.alpha*rad,-v.gamma*rad,'YXZ');sq.setFromEuler(e).multiply(down).multiply(q.setFromAxisAngle(Z,-(screen.orientation?.angle||0)*rad))});
+function sensor(){if(rs)return;try{rs=new RelativeOrientationSensor({frequency:60,referenceFrame:'screen'});rs.onreading=()=>{fast=got=true;sq.fromArray(rs.quaternion).premultiply(down)};rs.onerror=()=>fast=false;rs.start()}catch(x){}}
+const look={};
+renderer.domElement.onpointerdown=v=>look[v.pointerId]=[v.clientX,v.clientY];
+renderer.domElement.onpointermove=v=>{const p=look[v.pointerId];if(!p)return;const k=camera.fov/innerHeight*rad*1.6;yaw-=(v.clientX-p[0])*k;pitch=Math.max(-1,Math.min(1,pitch-(v.clientY-p[1])*k));look[v.pointerId]=[v.clientX,v.clientY]};
+const end=v=>delete look[v.pointerId];addEventListener('pointerup',end);addEventListener('pointercancel',end);
+$('gyro').onclick=()=>{use=!use;yaw=pitch=0;need=use;$('gyro').textContent='Sensör: '+(use?'açık':'kapalı')};
+$('fire').onpointerdown=v=>{$('fire').setPointerCapture(v.pointerId);holding=true;fire()};
+$('fire').onpointerup=$('fire').onpointercancel=()=>holding=false;
+$('reload').onclick=reload;$('gun').onclick=()=>equip((g+1)%3);$('zoom').onclick=()=>setZoom(!zoom);
+$('start').onclick=()=>{
+  if(!ac){ac=new AudioContext();buf=ac.createBuffer(1,ac.sampleRate,ac.sampleRate);const a=buf.getChannelData(0);for(let i=0;i<a.length;i++)a[i]=R()*2-1}
+  document.documentElement.requestFullscreen?.().then(()=>screen.orientation.lock('landscape')).catch(()=>{});
+  sensor();targets.forEach(t=>scene.remove(t));targets=[];for(let i=0;i<5;i++)target();
+  score=combo=0;time=60;need=true;yaw=pitch=base=0;
+  $('start').hidden=true;for(const i of ['fire','reload','gun'])$(i).hidden=false;equip(g);say('BAŞLA!');
+};
+equip(0);for(let i=0;i<5;i++)target();
+let last=0,clock=0;
+renderer.setAnimationLoop(now=>{
+  const dt=Math.min(.05,(now-last)/1000||0);last=now;clock+=dt;
+  if(use&&got){if(need){need=false;f.set(0,0,-1).applyQuaternion(sq);base=Math.atan2(-f.x,-f.z)}camera.quaternion.setFromAxisAngle(Y,yaw-base).multiply(sq)}
+  else camera.quaternion.setFromAxisAngle(Y,yaw);
+  camera.quaternion.multiply(q.setFromAxisAngle(X,pitch+shake*R()*.15));shake*=Math.pow(.01,dt);
+  for(const t of targets.slice()){
+    const u=t.userData;
+    if(u.mix){if(!u.fall)u.mix.update(dt);u.model.rotation.y=u.v?(u.v>0?-Math.PI/2:Math.PI/2):Math.PI}
+    if(u.fall){u.fall+=dt;t.rotation.x=-Math.min(1.5,u.fall*7);if(u.fall>.6){scene.remove(t);targets.splice(targets.indexOf(t),1);target()}}
+    else{t.rotation.x=Math.min(0,t.rotation.x+dt*5);t.position.x+=u.v*dt;if(Math.abs(t.position.x)>8)u.v=-Math.sign(t.position.x)*Math.abs(u.v)}
+  }
+  bits=bits.filter(b=>{b.life-=dt;b.v.y-=b.grav*dt;b.o.position.addScaledVector(b.v,dt);b.o.userData.fx=1;if(b.life>0)return true;scene.remove(b.o);return false});
+  if(time>0){
+    time-=dt;wait-=dt;if(holding&&GUNS[g].auto)fire();
+    if(loading&&(loading-=dt)<=0){loading=0;ammo=GUNS[g].cap}
+    $('top').textContent=`⏱ ${Math.max(0,Math.ceil(time))}   SKOR ${score}   REKOR ${best}`;
+    $('ammo').textContent=loading?'…':`${ammo}/${GUNS[g].cap}`;
+    if(time<=0){holding=false;setZoom(false);for(const i of ['fire','reload','gun','zoom'])$(i).hidden=true;
+      if(score>best){best=score;try{localStorage.setItem('pbest',best)}catch(x){}}
+      say(`Süre bitti! Skor: ${score}`);msgT=1e9;$('start').textContent='Tekrar oyna';$('start').hidden=false}
+  }
+  if(msgT>0&&(msgT-=dt)<=0)$('msg').textContent='';
+  flashT-=dt;flash.visible=flashT>0;light.intensity=flashT>0?3:0;
+  kick*=Math.pow(.002,dt);
+  const dip=loading?Math.sin(Math.PI*(1-loading/GUNS[g].load)):0;
+  rig.position.set(.2,-.17+Math.sin(clock*2)*.003-dip*.2,-.42+kick);rig.rotation.set(kick*2-dip*.7,.03,dip*.6);
+  renderer.render(scene,camera);
+});
+</script>
+</body>
+</html>
